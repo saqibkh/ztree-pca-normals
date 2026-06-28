@@ -1,0 +1,23 @@
+# Build directories
+build/
+build_wsl/
+build_*/
+
+# Claude Code local settings (not for end users)
+.claude/
+
+# Debian/system packages
+*.deb
+
+# Test/benchmark binary data files
+*.bin
+
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
