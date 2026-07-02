@@ -150,7 +150,24 @@ third-party license.
 
 The GPU Z-order (Morton) tree and kNN traversal are adapted from
 [jztree](https://github.com/jstuecker/jztree) (`include/ztree_cuda/`); see
-`include/ztree_cuda/LICENSE` for its terms.
+`include/ztree_cuda/LICENSE` for its terms. The tree construction and dual-tree kNN
+algorithm are described in:
+
+> Jens Stücker, Oliver Hahn, Lukas Winkler, Adrian Gutierrez Adame, Thomas Flöss,
+> *JZ-Tree: GPU friendly neighbour search and friends-of-friends with dual tree walks
+> in JAX plus CUDA*, arXiv:2604.05885 (2026).
+> <https://arxiv.org/abs/2604.05885>
+
+If you use this code in academic work, please cite the JZ-Tree paper:
+
+```bibtex
+@article{stucker2026jztree,
+  title   = {JZ-Tree: GPU friendly neighbour search and friends-of-friends with dual tree walks in JAX plus CUDA},
+  author  = {St\"ucker, Jens and Hahn, Oliver and Winkler, Lukas and Gutierrez Adame, Adrian and Fl\"oss, Thomas},
+  journal = {arXiv preprint arXiv:2604.05885},
+  year    = {2026}
+}
+```
 
 ## License
 
