@@ -1,0 +1,84 @@
+name: GPU Simulator
+
+# Optional, non-required check. Hosted runners have no GPU, so this builds
+# test_normals (the ctest "normals" test) and runs it on a simulated NVIDIA H100
+# (https://github.com/pantheongpu/pantheonsim). A simulator cannot reproduce
+# hardware-specific behavior or timing, so it complements real-GPU testing and
+# does not replace it.
+#
+# A wrong-architecture run can print a VirtualGPU error and still exit 0, so the
+# job also checks the output for device errors and the simulator's kernel
+# launch counters.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "include/**"
+      - "src/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/gpu-sim.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: test_normals (CUDA 13.0, simulated H100)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+
+      - name: Set up the simulated GPU and CUDA toolkit
+        uses: pantheongpu/setup-pantheonsim@deff5781e8adfd83dec98dd5242dcbc96a564773 # v0.1.10
+        with:
+          gpu: nvidia/h100
+          cuda-toolkit: "13.0"
+
+      # 90-virtual embeds PTX only, which the simulator runs (it also replaces
+      # the "native" default, which needs a GPU at configure time). The
+      # simulator needs a shared CUDA runtime.
+      - name: Configure
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_CUDA_COMPILER=/usr/local/cuda-13.0/bin/nvcc \
+                -DCUDAToolkit_ROOT=/usr/local/cuda-13.0 \
+                -DCMAKE_CUDA_ARCHITECTURES=90-virtual \
+                -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared
+
+      - name: Build
+        run: cmake --build build -j3 --target test_normals
+
+      - name: Run the tests on the simulated H100
+        run: |
+          vgpu run --gpu nvidia/h100 --counters ./build/test_normals > test.out 2> test.err || { cat test.out; echo "--- stderr ---"; cat test.err; exit 1; }
+          cat test.out
+          echo "--- stderr ---"
+          cat test.err
+          if grep -nE "FAIL|EXCEPTION" test.out || grep -nE "VirtualGPU error|CUDA error|no CUDA-capable|no device" test.out test.err; then
+            echo "::error::the run reported a device problem or a failed check"; exit 1
+          fi
+          grep -qx "ALL TESTS PASSED" test.out
+          # 5 top-level cases plus the 2 sub-cases of test_direction
+          test "$(grep -cE " PASS  " test.out)" -eq 7
+          grep -qE "^\[vgpu\] virtual GPU platform initialized: 1 x nvidia/h100" test.err
+          # one counter line per kernel launch
+          launches=$(grep -c "^\[vgpu\]\[counters\]" test.err)
+          echo "kernel launches recorded by the simulator: $launches"
+          test "$launches" -eq 249
+          for k in GetNodeGeometry:16 KnnLeaf2LeafNormalsKernelV2:10 RadiusNormalsKernel:4 \
+                   MixedNormalsKernel:2 KnnLeaf2LeafKernel:2 ComputeNormals:1; do
+            n=$(grep -cE "^\[vgpu\]\[counters\] _Z[0-9]+${k%%:*}[A-Z]" test.err || true)
+            echo "${k%%:*}: $n"
+            test "$n" -eq "${k##*:}"
+          done
