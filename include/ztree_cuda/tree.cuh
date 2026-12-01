@@ -327,10 +327,10 @@ __global__ void GetNodeGeometry(
     // Gets the properties of the smallest node that contains pos[lbound[idx]] and pos[rbound[idx]-1]
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
 
-    int lb=lbound[idx], rb=rbound[idx];
-
     if(idx >= size_nodes)
         return;
+
+    int lb=lbound[idx], rb=rbound[idx];
     if(idx >= nnodes[0]) {
         if(mode_flags & 1u) level[idx] = lvl_invalid;
         if(mode_flags & 2u) center[idx] = Vec<dim,tvec>::constant(invalid_val<tvec>()); // !!! Fix later
